@@ -1,0 +1,39 @@
+name: Verify Lean 4 & Zero-Float Python Suite
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: Install Lean 4.36.0 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Compile Lean 4.36.0 proofs and audit axioms
+        run: |
+          cd lean
+          lean --version
+          lean -DwarningAsError=true -o HypercubeBirkhoffGapV3.olean HypercubeBirkhoffGapV3.lean
+          LEAN_PATH=. lean -DwarningAsError=true AuditAxioms.lean
+
+      - name: Run zero-float verifier and pytest suite
+        run: |
+          python3 scripts/verify_hypercube_v3.py
+          pytest -q tests/test_hypercube_v3.py
+          python3 -c "import json; d=json.load(open('results/hypercube_v3_verification.json')); assert d['master_sha256']=='69c4a61bb23f4f2e83c215526cd5e646214082e7c25233a4c960c3f449ba9504', d['master_sha256']; print('CI_SHA256_MATCH_OK')"
